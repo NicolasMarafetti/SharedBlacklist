@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: Shared Blacklist
+## Notes: A blacklist shared with your friends: right-click a player to add them, get warned when they join your group.
+## Notes-frFR: Une liste noire partagée entre amis : clic droit sur un joueur pour l'ajouter, alerte quand il rejoint ton groupe.
+## Author: AgouhaForever
+## Version: 0.2.0
+## OptionalDeps: SharedBlacklist_Data
+## SavedVariables: SharedBlacklistDB
+
+Locales.lua
+Core.lua
+Dialog.lua
+Menu.lua
+Alerts.lua
+RollLog.lua
+MainWindow.lua
+Commands.lua

@@ -1,0 +1,13 @@
+package-as: SharedBlacklist
+
+ignore:
+  - README.md
+  - DESIGN.md
+  - PROMPT.md
+  - dist
+  - tests
+  - .github
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

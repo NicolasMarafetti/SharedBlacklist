@@ -1,0 +1,11 @@
+{
+  "name": "sharedblacklist-tests",
+  "private": true,
+  "scripts": {
+    "test": "node run.js && node limits.js"
+  },
+  "devDependencies": {
+    "fengari": "0.1.4",
+    "luaparse": "0.3.1"
+  }
+}
