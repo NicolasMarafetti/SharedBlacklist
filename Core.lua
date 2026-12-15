@@ -497,8 +497,11 @@ function ns.Rebuild()
 
     local data = SharedData()
     if data then
+        local myRegion = ns.MyRegion()
         for _, e in ipairs(data.entries) do
-            if type(e) == "table" and type(e.name) == "string" and ns.IsCategory(e.category) then
+            -- Un même nom peut exister dans une autre région (EU, US…) : on ne garde que la nôtre.
+            local sameRegion = type(e) == "table" and (e.region == nil or e.region == "XX" or myRegion == nil or e.region == myRegion)
+            if sameRegion and type(e.name) == "string" and ns.IsCategory(e.category) then
                 local v = {
                     id = e.id,
                     name = e.name,
