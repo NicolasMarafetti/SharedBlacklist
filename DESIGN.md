@@ -135,7 +135,7 @@ Contrôle contre les faux signalements :
 
 ## 8. Application compagnon
 
-`companion/` (Node.js + TypeScript), aussi en exécutable autonome `SharedBlacklist.exe` (Node SEA). Réglages et jeton : `%APPDATA%\SharedBlacklist\config.json`.
+Application Windows `desktop/` (Electron, installeur `SharedBlacklist-Setup.exe` publié dans les releases du dépôt et servi par le site en `/SharedBlacklist-Setup.exe`) : fenêtre (liste commune, preuves, journal, réglages), zone de notification, lancement avec Windows. Son moteur est `companion/` (Node.js + TypeScript), qui existe aussi seul en ligne de commande (`SharedBlacklist.exe`, Node SEA). Réglages et jeton : `%APPDATA%\SharedBlacklist\config.json` (fenêtre : `app\settings.json`).
 
 - Double-clic : la première fois, trouve le dossier du jeu et s'inscrit (`/register`, aucune question) ; ensuite surveille les SavedVariables (toutes les 3 s) et synchronise à chaque changement, plus toutes les 5 minutes pour les ajouts des autres joueurs. Une ancienne configuration à cercle garde son jeton ; ses champs de cercle sont effacés.
 - Commandes : `synchroniser`, `surveiller`, `voir "Prénom Nom" [--captures]`, `statut`, `dossier-wow`, `nouveau-jeton`.

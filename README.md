@@ -23,8 +23,8 @@ The add-on only warns you. It never kicks, refuses or ignores anyone by itself, 
 
 The game does not let add-ons talk to the internet. Sharing goes through the small **Shared Blacklist companion app** for Windows. Both the add-on (.zip) and the app can be downloaded from https://shared-blacklist.vercel.app:
 
-1. Run the app. The first time it finds the game folder and signs itself up: no account, no code, no question.
-2. Leave it open while you play. The list in game updates when you log in or type `/reload`.
+1. Run `SharedBlacklist-Setup.exe`: the app installs and opens. The first time it finds the game folder and signs itself up: no account, no code, no question.
+2. Let it run while you play: it sits next to the clock and can start with Windows. Its window shows the shared list and the evidence of each report (rolls, screenshots). The list in game updates when you log in or type `/reload`.
 
 Everyone who uses the app shares one list. To keep anyone from smearing someone else, a player only shows up for others once **two different players** reported them, or when a report is **Detected by the add-on** (with the rolls of the item as evidence). You always see your own reports.
 
