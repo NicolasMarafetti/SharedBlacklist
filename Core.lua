@@ -492,6 +492,32 @@ local function CountScreenshots(evidence)
     return n
 end
 
+-- Heures des captures déjà partagées d'une de mes entrées (pour les retirer).
+local function ShotTimes(list)
+    if type(list) ~= "table" then
+        return nil
+    end
+    local out = {}
+    for _, at in ipairs(list) do
+        if type(at) == "number" then
+            out[#out + 1] = at
+        end
+    end
+    return #out > 0 and out or nil
+end
+
+local function CountRemovedShots(v, op)
+    local count = 0
+    for _, at in ipairs(type(op.removeScreenshots) == "table" and op.removeScreenshots or {}) do
+        for _, shared in ipairs(v.shots or {}) do
+            if shared == at then
+                count = count + 1
+            end
+        end
+    end
+    return count
+end
+
 function ns.Rebuild()
     local all = {}
     local byId = {}
@@ -520,6 +546,7 @@ function ns.Rebuild()
                     disputed = e.disputed and true or false,
                     hasEvidence = e.hasEvidence and true or false,
                     screenshots = tonumber(e.screenshots) or 0,
+                    shots = ShotTimes(e.shots),
                     detected = e.detected and true or false,
                     mine = e.mine and true or false,
                     shared = true,
@@ -564,7 +591,7 @@ function ns.Rebuild()
                 v.pending = true
                 v.editRef = op.ref
                 v.hasEvidence = v.hasEvidence or op.evidence ~= nil
-                v.screenshots = v.screenshots + CountScreenshots(op.evidence)
+                v.screenshots = v.screenshots + CountScreenshots(op.evidence) - CountRemovedShots(v, op)
                 v.detected = v.detected or HasDetection(op.evidence)
             end
         elseif op.op == "remove" then
@@ -693,6 +720,12 @@ function ns.PendingEvidence(v)
     return op and op.evidence or nil
 end
 
+-- Captures partagées que je retire, pas encore envoyées.
+function ns.PendingRemovedShots(v)
+    local op = v and v.editRef and ns.DB().outbox[v.editRef]
+    return op and op.removeScreenshots or nil
+end
+
 -- player = { name, surname, ruleset, faction, class, level, guild }
 function ns.AddEntry(player, category, note, evidence)
     if type(player) ~= "table" or type(player.name) ~= "string" or not ns.IsCategory(category) then
@@ -728,9 +761,17 @@ function ns.AddEntry(player, category, note, evidence)
     return true
 end
 
-function ns.EditEntry(v, category, note, evidence)
+-- changes : depuis la fenêtre, { removeShots = { heures } } ; evidence est
+-- alors la liste complète des preuves à envoyer (pas un ajout).
+function ns.EditEntry(v, category, note, evidence, changes)
     if not v or not v.mine or not ns.IsCategory(category) then
         return false
+    end
+    local function NewEvidence(old)
+        if changes then
+            return MergeEvidence(nil, evidence)
+        end
+        return MergeEvidence(old, evidence)
     end
     local outbox = ns.DB().outbox
     note = CleanNote(note)
@@ -739,7 +780,7 @@ function ns.EditEntry(v, category, note, evidence)
         local op = outbox[v.ref]
         op.category = category
         op.note = note
-        op.evidence = MergeEvidence(op.evidence, evidence)
+        op.evidence = NewEvidence(op.evidence)
     elseif v.id then
         local op = v.editRef and outbox[v.editRef]
         if not op then
@@ -750,7 +791,11 @@ function ns.EditEntry(v, category, note, evidence)
         op.at = time()
         op.category = category
         op.note = note
-        op.evidence = MergeEvidence(op.evidence, evidence)
+        op.evidence = NewEvidence(op.evidence)
+        if changes then
+            local removed = changes.removeShots
+            op.removeScreenshots = (type(removed) == "table" and #removed > 0) and removed or nil
+        end
     else
         return false
     end

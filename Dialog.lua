@@ -14,6 +14,8 @@ local L = ns.L
 local dialog
 local WIDTH = 440
 local SCREENSHOT_MAX_AGE = 2 * 60 * 60   -- « dernière capture » : 2 h au plus
+local MAX_SHOTS = 8                       -- captures par signalement
+local SHOT_ROW = 22
 
 ---------------------------------------------------------------------------
 -- Captures d'écran : le jeu les enregistre dans le dossier Screenshots ;
@@ -110,24 +112,124 @@ local function UpdateCounter()
     dialog.counter:SetText(string.format("%d / %d", count, ns.NOTE_MAX))
 end
 
-local function UpdateEvidence()
-    local text = ns.EvidenceText(dialog.evidence)
-    dialog.evidenceText:SetText(text)
-    local recent = lastScreenshotAt and (time() - lastScreenshotAt) < SCREENSHOT_MAX_AGE
-    local attached = false
+-- Captures de la fenêtre : celles déjà partagées (sauf celles qu'on retire),
+-- puis celles pas encore envoyées.
+local function ShotList()
+    local removed = {}
+    for _, at in ipairs(dialog.removedShots) do
+        removed[at] = true
+    end
+    local shots = {}
+    for _, at in ipairs(dialog.sharedShots) do
+        if not removed[at] then
+            shots[#shots + 1] = { at = at, shared = true }
+        end
+    end
     for _, e in ipairs(dialog.evidence or {}) do
-        if e.kind == "screenshot" and e.at == lastScreenshotAt then
+        if e.kind == "screenshot" then
+            shots[#shots + 1] = { at = e.at, evidence = e }
+        end
+    end
+    return shots
+end
+
+local UpdateEvidence
+
+local function RemoveShot(shot)
+    if shot.shared then
+        table.insert(dialog.removedShots, shot.at)
+    else
+        local kept = {}
+        for _, e in ipairs(dialog.evidence or {}) do
+            if e ~= shot.evidence then
+                kept[#kept + 1] = e
+            end
+        end
+        dialog.evidence = #kept > 0 and kept or nil
+    end
+    UpdateEvidence()
+end
+
+local function ShotRow(i)
+    local row = dialog.shotRows[i]
+    if row then
+        return row
+    end
+    row = CreateFrame("Frame", nil, dialog)
+    row:SetSize(WIDTH - 52, SHOT_ROW - 2)
+    row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.text:SetPoint("LEFT", 0, 0)
+    row.text:SetJustifyH("LEFT")
+    row.remove = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+    row.remove:SetSize(80, 18)
+    row.remove:SetPoint("RIGHT", 0, 0)
+    row.remove:SetText(L["Remove"])
+    row.remove:SetScript("OnClick", function(self)
+        local shot = self:GetParent().shot
+        if shot then
+            RemoveShot(shot)
+        end
+    end)
+    dialog.shotRows[i] = row
+    return row
+end
+
+UpdateEvidence = function()
+    -- Les preuves du journal des jets en texte, les captures une par ligne.
+    local others = {}
+    for _, e in ipairs(dialog.evidence or {}) do
+        if e.kind ~= "screenshot" then
+            others[#others + 1] = e
+        end
+    end
+    local text = ns.EvidenceText(others)
+    dialog.evidenceText:SetText(text)
+    local textHeight = text ~= "" and (dialog.evidenceText:GetStringHeight() + 6) or 0
+
+    local shots = ShotList()
+    local y = -10 - textHeight
+    local attached = false
+    for i, shot in ipairs(shots) do
+        local row = ShotRow(i)
+        row.shot = shot
+        local status = shot.shared and ("|cff60d060" .. L["already shared"] .. "|r")
+            or ("|cffffa040" .. L["to send"] .. "|r")
+        row.text:SetText(string.format(L["Screenshot taken at %s"], ns.FormatDate(shot.at)) .. "  ·  " .. status)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", dialog.takeShot, "BOTTOMLEFT", 0, y)
+        row:Show()
+        y = y - SHOT_ROW
+        if shot.at == lastScreenshotAt then
             attached = true
         end
     end
-    dialog.attachLast:SetEnabled(recent and not attached)
+    for i = #shots + 1, #dialog.shotRows do
+        dialog.shotRows[i].shot = nil
+        dialog.shotRows[i]:Hide()
+    end
+
+    local full = #shots >= MAX_SHOTS
+    local recent = lastScreenshotAt and (time() - lastScreenshotAt) < SCREENSHOT_MAX_AGE
+    dialog.takeShot:SetEnabled(not full)
+    dialog.attachLast:SetEnabled(recent and not attached and not full)
     dialog.attachLast:SetText(recent and string.format(L["Attach my last screenshot (%s)"], date("%H:%M", lastScreenshotAt))
         or L["No recent screenshot"])
-    dialog:SetHeight(468 + (text ~= "" and dialog.evidenceText:GetStringHeight() or 0))
+    dialog:SetHeight(468 + textHeight + #shots * SHOT_ROW)
 end
 
 function ns.AttachScreenshot(at)
     if not dialog or not dialog:IsShown() then
+        return
+    end
+    -- Une capture partagée qu'on venait de retirer : on la garde, tout simplement.
+    for i, removed in ipairs(dialog.removedShots) do
+        if removed == at then
+            table.remove(dialog.removedShots, i)
+            UpdateEvidence()
+            return
+        end
+    end
+    if #ShotList() >= MAX_SHOTS then
         return
     end
     dialog.evidence = ns.MergeEvidence(dialog.evidence, { kind = "screenshot", at = at })
@@ -159,7 +261,7 @@ local function Save()
     end
     local note = dialog.note:GetText()
     if dialog.entry then
-        ns.EditEntry(dialog.entry, category, note, dialog.evidence)
+        ns.EditEntry(dialog.entry, category, note, dialog.evidence, { removeShots = dialog.removedShots })
         dialog:Hide()
         return
     end
@@ -314,6 +416,9 @@ local function Build()
     f.evidenceText:SetWidth(WIDTH - 52)
     f.evidenceText:SetJustifyH("LEFT")
     f.evidenceText:SetSpacing(2)
+    f.shotRows = {}
+    f.sharedShots = {}
+    f.removedShots = {}
 
     f.error = Label(f, "", "GameFontHighlightSmall")
     f.error:SetPoint("BOTTOM", 0, 48)
@@ -446,8 +551,17 @@ function ns.OpenEntryDialog(player, options)
     UpdateSaveButton()
     SetError(nil)
 
-    -- Preuves déjà jointes (pas encore envoyées) + la nouvelle.
+    -- Preuves déjà jointes (pas encore envoyées) + la nouvelle ; captures déjà
+    -- partagées (que l'auteur peut retirer).
     dialog.evidence = ns.MergeEvidence(entry and ns.PendingEvidence(entry), options.evidence)
+    dialog.sharedShots = {}
+    for _, at in ipairs(entry and entry.shots or {}) do
+        table.insert(dialog.sharedShots, at)
+    end
+    dialog.removedShots = {}
+    for _, at in ipairs(entry and ns.PendingRemovedShots(entry) or {}) do
+        table.insert(dialog.removedShots, at)
+    end
     UpdateEvidence()
 
     dialog:Show()

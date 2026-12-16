@@ -172,13 +172,20 @@ ns.EditEntry(z[1], "NINJA", "x", { kind = "screenshot", at = now + 5 })
 z = ns.Lookup("Zed", "Ombre")
 check(z[1].screenshots == 1 and z[1].detected, "capture ajoutée, détection conservée")
 check(#ns.PendingEvidence(z[1]) == 2, "2 preuves en attente")
+-- Retirer une capture pas encore envoyée (bouton Retirer puis Enregistrer).
+local keep = {}
+for _, e in ipairs(ns.PendingEvidence(z[1])) do if e.kind ~= "screenshot" then keep[#keep + 1] = e end end
+ns.EditEntry(z[1], "NINJA", "x", keep, { removeShots = {} })
+z = ns.Lookup("Zed", "Ombre")
+check(z[1].screenshots == 0 and z[1].detected and #ns.PendingEvidence(z[1]) == 1, "capture en attente retirée, preuve du jet gardée")
 
 -- Synchro : Data.lua du serveur
 local refs = {}
 for ref in pairs(db.outbox) do refs[ref] = "x" end
 SharedBlacklist_Data = { format = 2, syncedAt = now, group = { name = "Amis" }, acked = refs, entries = {
   { id = "1", name = "Harald", surname = "Köttgrotta", ruleset = "PVP", faction = "Alliance", class = "PALADIN", category = "NINJA",
-    author = "Agouha Naincroyable", mine = true, hasEvidence = true, detected = true, screenshots = 2, createdAt = now, updatedAt = now },
+    author = "Agouha Naincroyable", mine = true, hasEvidence = true, detected = true, screenshots = 2, shots = { now - 60, now - 30 },
+    createdAt = now, updatedAt = now },
   { id = "2", name = "Bob", ruleset = "PVP", category = "TOXIC", author = "Mira Lune", createdAt = now, updatedAt = now },
 } }
 fire("ADDON_LOADED", "SharedBlacklist")
@@ -186,6 +193,19 @@ check(count(db.outbox) == 0, "file vidée après accusé de réception")
 local hh = ns.Lookup("Harald", "Köttgrotta")
 check(hh and hh[1].detected and hh[1].screenshots == 2 and hh[1].mine, "entrée du serveur : détectée, 2 captures, à moi")
 check(ns.MyEntryFor("Bob") == nil, "entrée d'un ami : pas à moi")
+check(#hh[1].shots == 2, "heures des captures partagées lues")
+
+-- Retirer une capture déjà partagée : modification avec removeScreenshots.
+ns.EditEntry(hh[1], "NINJA", "", nil, { removeShots = { now - 60 } })
+hh = ns.Lookup("Harald", "Köttgrotta")
+local editOp = db.outbox[hh[1].editRef]
+check(editOp and editOp.op == "edit" and editOp.removeScreenshots[1] == now - 60 and editOp.evidence == nil, "retrait envoyé au serveur")
+check(hh[1].screenshots == 1, "1 capture affichée en attendant la synchro")
+check(ns.PendingRemovedShots(hh[1])[1] == now - 60, "retrait en attente relu par la fenêtre")
+-- Annuler le retrait (rattacher la capture) : plus rien à retirer.
+ns.EditEntry(hh[1], "NINJA", "", nil, { removeShots = {} })
+hh = ns.Lookup("Harald", "Köttgrotta")
+check(db.outbox[hh[1].editRef].removeScreenshots == nil and hh[1].screenshots == 2, "retrait annulé")
 
 -- Sortie du donjon
 IsInInstance = function() return false, "none" end
