@@ -2,7 +2,7 @@
 --
 -- Deux sources d'entrées :
 --   * SharedBlacklist_Data (add-on séparé, Data.lua écrit par l'application
---     compagnon) : la liste commune du groupe d'amis, lue à la connexion et
+--     compagnon) : la liste commune à tous les joueurs, lue à la connexion et
 --     au /reload ;
 --   * SharedBlacklistDB.outbox (SavedVariables) : les ajouts, modifications
 --     et retraits faits en jeu, en attente d'envoi. L'application les lit
@@ -546,6 +546,7 @@ function ns.Rebuild()
                     disputed = e.disputed and true or false,
                     hasEvidence = e.hasEvidence and true or false,
                     screenshots = tonumber(e.screenshots) or 0,
+                    reporters = tonumber(e.reporters) or 1,
                     shots = ShotTimes(e.shots),
                     detected = e.detected and true or false,
                     mine = e.mine and true or false,
@@ -623,7 +624,7 @@ function ns.GetList()
     return list
 end
 
--- Entrées pour ce joueur (plusieurs amis peuvent l'avoir signalé), ou nil.
+-- Entrées pour ce joueur (plusieurs joueurs peuvent l'avoir signalé), ou nil.
 -- Si le nom de famille est inconnu (nil), on cherche par prénom seul et la
 -- 2e valeur vaut true : correspondance seulement possible.
 function ns.Lookup(name, surname, ruleset)

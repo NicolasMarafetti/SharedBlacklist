@@ -2,9 +2,15 @@
 -- anormaux.
 --
 -- Pendant un donjon ou un raid, on note pour chaque objet tiré au sort qui a
--- choisi Besoin, Cupidité, Transmo ou Passer, à partir de l'historique du
--- butin du jeu (C_LootHistory, celui de la fenêtre /loot, classé par
--- combat). On ne lit ni le journal de combat ni le chat.
+-- choisi Besoin, Cupidité, Transmo ou Passer, à partir de deux sources :
+--   - l'historique du butin du jeu (C_LootHistory, fenêtre /loot) ;
+--   - les messages de butin du chat (CHAT_MSG_LOOT : « X a choisi Besoin
+--     pour : [objet] », « Jet de Besoin - 54 pour [objet] par X »…), lus
+--     avec les formats du jeu (LOOT_ROLL_*), donc dans la langue du client.
+--     Sur WoW Forever, l'historique reste vide : c'est la source principale.
+-- On ne lit jamais le journal de combat, et on n'écrit rien dans le chat.
+-- Les 30 derniers messages de butin sont gardés dans les SavedVariables
+-- (SharedBlacklistDB.lootTrace) pour comprendre ce que le jeu envoie.
 --
 -- Un Besoin anormal (armure en tissu pour une classe qui n'en porte pas,
 -- composant d'artisanat…) est signalé tout de suite dans une petite fenêtre
@@ -146,15 +152,9 @@ ns.probeStats = {
     historyHidden = 0,      -- noms ou choix secrets
     lootChat = 0,           -- messages CHAT_MSG_LOOT reçus
     lootChatSecret = 0,     -- dont messages secrets
+    lootChatRolls = 0,      -- dont choix ou jets reconnus
 }
 
-ns.RegisterEvent("CHAT_MSG_LOOT", function(message)
-    local stats = ns.probeStats
-    stats.lootChat = stats.lootChat + 1
-    if ns.IsSecret(message) then
-        stats.lootChatSecret = stats.lootChatSecret + 1
-    end
-end)
 
 ---------------------------------------------------------------------------
 -- Fenêtre « jet anormal repéré »
@@ -227,7 +227,7 @@ local function ShowNextToast()
 end
 
 local function Notify(run, drop, roll)
-    local key = (run.key or "?") .. ":" .. drop.id .. ":" .. ns.Key(roll.name, roll.surname)
+    local key = (run.key or "?") .. ":" .. (drop.uid or drop.id) .. ":" .. ns.Key(roll.name, roll.surname)
     if notified[key] or not ns.Setting("detect") then
         return
     end
@@ -271,17 +271,29 @@ local function ItemID(link)
     return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
 end
 
-local function FindDrop(encounterID, lootListID)
+local SAME_DROP_WINDOW = 10 * 60   -- même objet vu par le chat puis l'historique
+
+local function FindDrop(encounterID, lootListID, link)
     local id = tostring(encounterID) .. ":" .. tostring(lootListID)
     for _, drop in ipairs(current.drops) do
         if drop.id == id then
             return drop
         end
     end
+    -- Objet déjà noté depuis le chat : c'est le même.
+    local itemID, now = ItemID(link), time()
+    if itemID then
+        for _, drop in ipairs(current.drops) do
+            if drop.chat and not drop.adopted and ItemID(drop.item) == itemID and now - (drop.at or 0) < SAME_DROP_WINDOW then
+                drop.id, drop.adopted = id, true
+                return drop
+            end
+        end
+    end
     if #current.drops >= MAX_DROPS then
         return nil
     end
-    local drop = { id = id, at = time(), rolls = {} }
+    local drop = { id = id, uid = id, at = time(), rolls = {} }
     table.insert(current.drops, drop)
     return drop
 end
@@ -295,11 +307,11 @@ local function RecordDrop(encounterID, encounterName, info)
     if encounterID == nil or lootListID == nil then
         return
     end
-    local drop = FindDrop(encounterID, lootListID)
+    local link = P(info.itemHyperlink)
+    local drop = FindDrop(encounterID, lootListID, link)
     if not drop then
         return
     end
-    local link = P(info.itemHyperlink)
     if type(link) == "string" then
         drop.item = link
         if drop.classID == nil then
@@ -504,6 +516,253 @@ end)
 ns.RegisterEvent("LOOT_HISTORY_UPDATE_ENCOUNTER", function(encounterID)
     if current then
         ReadEncounter(P(encounterID))
+    end
+end)
+
+---------------------------------------------------------------------------
+-- Messages de butin du chat
+---------------------------------------------------------------------------
+
+-- Format du jeu (« %s a choisi Besoin pour : %s », « %1$s… ») → motif Lua
+-- et position de chaque capture dans les arguments du format.
+local function FormatToPattern(fmt)
+    if type(fmt) ~= "string" or fmt == "" then
+        return nil
+    end
+    local out, order, auto, i = {}, {}, 0, 1
+    while i <= #fmt do
+        local pos, conv, nextI = fmt:match("^%%(%d*)%$?([sd%%])()", i)
+        if conv == "%" then
+            out[#out + 1] = "%%"
+            i = nextI
+        elseif conv then
+            auto = auto + 1
+            order[#order + 1] = tonumber(pos) or auto
+            out[#out + 1] = conv == "d" and "(%d+)" or "(.-)"
+            i = nextI
+        else
+            local c = fmt:sub(i, i)
+            out[#out + 1] = c:match("[%^%$%(%)%%%.%[%]%*%+%-%?]") and ("%" .. c) or c
+            i = i + 1
+        end
+    end
+    return "^" .. table.concat(out) .. "$", order
+end
+ns.FormatToPattern = FormatToPattern
+
+-- Les plus précis d'abord (« a passé automatiquement » avant « a passé »).
+-- Les numéros donnent la place de chaque valeur dans les arguments du format.
+local CHAT_SPECS = {
+    { "LOOT_ROLL_ALL_PASSED", nil, item = 1, closed = true },
+    { "LOOT_ROLL_PASSED_AUTO", "PASS", player = 1, item = 2 },
+    { "LOOT_ROLL_PASSED_AUTO_FEMALE", "PASS", player = 1, item = 2 },
+    { "LOOT_ROLL_PASSED_SELF_AUTO", "PASS", item = 1, self = true },
+    { "LOOT_ROLL_NEED_SELF", "NEED", item = 1, self = true },
+    { "LOOT_ROLL_GREED_SELF", "GREED", item = 1, self = true },
+    { "LOOT_ROLL_TRANSMOG_SELF", "TRANSMOG", item = 1, self = true },
+    { "LOOT_ROLL_PASSED_SELF", "PASS", item = 1, self = true },
+    { "LOOT_ROLL_NEED", "NEED", player = 1, item = 2 },
+    { "LOOT_ROLL_GREED", "GREED", player = 1, item = 2 },
+    { "LOOT_ROLL_TRANSMOG", "TRANSMOG", player = 1, item = 2 },
+    { "LOOT_ROLL_PASSED", "PASS", player = 1, item = 2 },
+    { "LOOT_ROLL_ROLLED_NEED_ROLE_BONUS", "NEED", roll = 1, item = 2, player = 3 },
+    { "LOOT_ROLL_ROLLED_NEED", "NEED", roll = 1, item = 2, player = 3 },
+    { "LOOT_ROLL_ROLLED_GREED", "GREED", roll = 1, item = 2, player = 3 },
+    { "LOOT_ROLL_ROLLED_TRANSMOG", "TRANSMOG", roll = 1, item = 2, player = 3 },
+    { "LOOT_ROLL_YOU_WON", nil, item = 1, self = true, won = true, closed = true },
+    { "LOOT_ROLL_WON", nil, player = 1, item = 2, won = true, closed = true },
+}
+
+local compiled
+local function CompiledSpecs()
+    if compiled then
+        return compiled
+    end
+    compiled = {}
+    for _, spec in ipairs(CHAT_SPECS) do
+        local pattern, order = FormatToPattern(_G[spec[1]])
+        if pattern then
+            compiled[#compiled + 1] = { spec = spec, pattern = pattern, order = order }
+        end
+    end
+    return compiled
+end
+
+local function ParseLootMessage(message)
+    for _, c in ipairs(CompiledSpecs()) do
+        local caps = { message:match(c.pattern) }
+        if caps[1] ~= nil then
+            local args = {}
+            for k, index in ipairs(c.order) do
+                args[index] = caps[k]
+            end
+            local spec = c.spec
+            return spec, args[spec.item], spec.player and args[spec.player], spec.roll and tonumber(args[spec.roll])
+        end
+    end
+end
+
+-- Nom tel qu'écrit dans le message (lien de joueur, couleurs) → texte simple.
+local function PlainPlayer(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local linked = text:match("|Hplayer:([^:|]+)")
+    if linked then
+        return linked
+    end
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h", ""):gsub("|h", ""):gsub("[%[%]]", ""))
+end
+
+local function GroupUnits()
+    local units = { "player" }
+    if P(IsInRaid and IsInRaid()) then
+        for i = 1, 40 do
+            units[#units + 1] = "raid" .. i
+        end
+    else
+        for i = 1, 4 do
+            units[#units + 1] = "party" .. i
+        end
+    end
+    return units
+end
+
+-- Joueur du groupe qui porte ce nom : prénom, nom, classe.
+local function FromGroup(name, surname)
+    local found
+    for _, unit in ipairs(GroupUnits()) do
+        if P(UnitExists(unit)) then
+            local n, s = ns.UnitNames(unit)
+            if n and ns.Lower(n) == ns.Lower(name) and (not surname or not s or ns.Lower(s) == ns.Lower(surname)) then
+                if found then
+                    return name, surname, nil -- deux joueurs du même prénom
+                end
+                local _, class = UnitClass(unit)
+                found = { n, s, P(class), unit }
+            end
+        end
+    end
+    if found then
+        return found[1], surname or found[2], found[3], UnitIsUnit and P(UnitIsUnit(found[4], "player"))
+    end
+    return name, surname, nil
+end
+
+local function ChatDrop(link, create)
+    local now, itemID = time(), ItemID(link)
+    for _, drop in ipairs(current.drops) do
+        if not drop.closed and now - (drop.at or 0) < SAME_DROP_WINDOW
+            and (drop.item == link or (itemID and ItemID(drop.item) == itemID)) then
+            return drop
+        end
+    end
+    if not create or #current.drops >= MAX_DROPS then
+        return nil
+    end
+    local id = "chat:" .. now .. ":" .. (#current.drops + 1)
+    local drop = { id = id, uid = id, at = now, rolls = {}, item = link, chat = true }
+    drop.classID, drop.subClassID, drop.equipLoc = ItemKind(link)
+    table.insert(current.drops, drop)
+    return drop
+end
+
+local function Trace(entry)
+    local db = ns.DB()
+    db.lootTrace = db.lootTrace or {}
+    table.insert(db.lootTrace, 1, entry)
+    while #db.lootTrace > 30 do
+        table.remove(db.lootTrace)
+    end
+end
+
+local function OnLootMessage(message)
+    local stats = ns.probeStats
+    stats.lootChat = stats.lootChat + 1
+    if ns.IsSecret(message) then
+        stats.lootChatSecret = stats.lootChatSecret + 1
+        Trace({ at = time(), secret = true, inRun = current ~= nil })
+        return
+    end
+    if type(message) ~= "string" then
+        return
+    end
+    local spec, link, who, rollValue = ParseLootMessage(message)
+    Trace({ at = time(), text = message:sub(1, 200), kind = spec and spec[1] or nil, inRun = current ~= nil })
+    if not spec or not ns.Setting("rollLog") then
+        return
+    end
+    stats.lootChatRolls = stats.lootChatRolls + 1
+    if not current then
+        if not InGroupInstance() then
+            return
+        end
+        OpenRun()
+    end
+    local drop = ChatDrop(link, spec[2] ~= nil)
+    if not drop then
+        return
+    end
+    if spec.closed then
+        drop.closed = true
+    end
+
+    local name, surname, class, isSelf
+    if spec.self then
+        name, surname = ns.UnitNames("player")
+        local _, c = UnitClass("player")
+        class, isSelf = P(c), true
+    else
+        name, surname = ns.SplitName(PlainPlayer(who))
+        if name then
+            name, surname, class, isSelf = FromGroup(name, surname)
+        end
+    end
+    if not name then
+        drop.hidden = (drop.hidden or 0) + 1
+        ns.Fire("ROLLS_CHANGED")
+        return
+    end
+
+    local key = ns.Key(name, surname)
+    local roll
+    for _, r in ipairs(drop.rolls) do
+        if ns.Key(r.name, r.surname) == key or (not r.surname and ns.Lower(r.name) == ns.Lower(name)) then
+            roll = r
+            break
+        end
+    end
+    if not roll then
+        if not spec[2] then
+            -- Gagnant sans choix vu (message manqué) : noté tout de même.
+            roll = { name = name, surname = surname, class = class, choice = "WAITING", self = isSelf or nil }
+        else
+            roll = { name = name, surname = surname, class = class, self = isSelf or nil }
+        end
+        table.insert(drop.rolls, roll)
+    end
+    roll.surname = roll.surname or surname
+    roll.class = roll.class or class
+    if spec[2] then
+        roll.choice = spec[2]
+    end
+    if rollValue then
+        roll.roll = rollValue
+    end
+    if spec.won then
+        roll.winner = true
+    end
+    roll.anomaly = DetectAnomaly(drop, roll)
+    if roll.anomaly then
+        Notify(current, drop, roll)
+    end
+    ns.Fire("ROLLS_CHANGED")
+end
+
+ns.RegisterEvent("CHAT_MSG_LOOT", function(message)
+    local ok, err = pcall(OnLootMessage, message)
+    if not ok then
+        Trace({ at = time(), error = tostring(err):sub(1, 200) })
     end
 end)
 

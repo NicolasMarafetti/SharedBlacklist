@@ -150,7 +150,8 @@ local function Probe()
 
     local stats = ns.probeStats
     Add("history since login", string.format("%d drops, %d choices read, %d hidden", stats.historyDrops, stats.historyRolls, stats.historyHidden))
-    Add("CHAT_MSG_LOOT since login", string.format("%d received, %d secret", stats.lootChat, stats.lootChatSecret))
+    Add("CHAT_MSG_LOOT since login", string.format("%d received, %d secret, %d rolls", stats.lootChat, stats.lootChatSecret, stats.lootChatRolls or 0))
+    Add("LOOT_ROLL_NEED", tostring(LOOT_ROLL_NEED))
 
     local db = ns.DB()
     db.probes = db.probes or {}

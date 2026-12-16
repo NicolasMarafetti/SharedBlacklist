@@ -1,6 +1,6 @@
 # Shared Blacklist : conception
 
-Statut : **phase 1 codée** (cercles privés d'amis). Phase 2 (liste publique modérée) **conçue, pas codée** (section 8).
+Statut : **liste commune codée** (tous les joueurs qui ont l'application, plus de cercle ni de code depuis la 0.3.0). Modération plus poussée **conçue, pas codée** (section 9).
 
 Dossiers et identifiants : `SharedBlacklist`, `SharedBlacklist_Data`, `SharedBlacklistDB`, commande `/sbl`.
 Dépôts : add-on `github.com/NicolasMarafetti/SharedBlacklist` (public), serveur + application `github.com/NicolasMarafetti/shared-blacklist`.
@@ -120,32 +120,30 @@ Authentification : `Authorization: Bearer sbl_…` (32 octets aléatoires). Vali
 | Méthode | Route | Qui | Rôle |
 |---|---|---|---|
 | GET | `/api/health` | public | serveur et base |
-| POST | `/groups` | public (5/h par adresse) ou membre | `{ groupName, memberName }` → cercle + jeton (si nouveau) + code d'invitation |
-| POST | `/join` | public (20/h par adresse) ou membre | `{ code, memberName }` → jeton (si nouveau) + cercle |
-| GET / PATCH | `/me` | membre | qui suis-je, mes cercles / changer son nom |
+| POST | `/register` | public (10/h par adresse) | `{ name? }` → jeton personnel ; le membre rejoint la liste commune |
+| GET | `/me` | membre | vérifie le jeton |
 | POST | `/me/token` | membre | nouveau jeton (l'ancien ne marche plus) |
-| POST | `/groups/:id/invites` | membre | nouveau code |
-| GET | `/groups/:id/members` | membre | membres, nombre de signalements |
-| DELETE | `/groups/:id/members/:memberId` | propriétaire, ou soi-même | retire le membre et ses signalements du cercle |
-| POST | `/sync` | membre | `{ groupId, ops }` → `{ acked, rejected, entries, uploads, syncedAt }` (idempotent) |
-| GET | `/reports/:id` | membre du cercle | détail et preuves |
-| PUT / GET | `/evidence/:id/screenshot` | auteur / membre du cercle | envoyer / lire une capture |
+| POST | `/sync` | membre | `{ ops }` → `{ acked, rejected, entries, uploads, syncedAt }` (idempotent ; un ancien `groupId` est ignoré) |
+| GET | `/reports/:id` | membre | détail et preuves |
+| PUT / GET | `/evidence/:id/screenshot` | auteur / membre | envoyer / lire une capture |
 
-Pas de secret d'administration : n'importe qui peut créer son cercle privé (limité en débit).
+Liste commune : un seul groupe `kind = 'public'` (index unique), créé au premier besoin ; chaque membre y est ajouté à l'inscription.
+
+Contrôle contre les faux signalements :
+- un joueur n'apparaît chez les autres que s'il est signalé par **2 membres différents** (`MIN_REPORTERS`, réglable par `SBL_MIN_REPORTERS`), ou si un de ses signalements est `addon_detected` ; l'auteur voit toujours le sien ; chaque entrée porte `reporters` ;
+- **30 nouveaux signalements par membre et par jour** ; au-delà, l'opération n'est ni acceptée ni refusée et reste dans la file d'envoi de l'add-on.
 
 ## 8. Application compagnon
 
 `companion/` (Node.js + TypeScript), aussi en exécutable autonome `SharedBlacklist.exe` (Node SEA). Réglages et jeton : `%APPDATA%\SharedBlacklist\config.json`.
 
-- Double-clic : la première fois, trouve le dossier du jeu, propose de rejoindre (code) ou de créer un cercle ; ensuite surveille les SavedVariables (toutes les 3 s) et synchronise à chaque changement, plus toutes les 5 minutes pour les ajouts des amis.
-- Commandes : `creer-cercle`, `rejoindre`, `inviter`, `membres`, `retirer`, `quitter-cercle`, `synchroniser`, `surveiller`, `voir "Prénom Nom" [--captures]`, `statut`, `dossier-wow`, `renommer`, `nouveau-jeton`.
+- Double-clic : la première fois, trouve le dossier du jeu et s'inscrit (`/register`, aucune question) ; ensuite surveille les SavedVariables (toutes les 3 s) et synchronise à chaque changement, plus toutes les 5 minutes pour les ajouts des autres joueurs. Une ancienne configuration à cercle garde son jeton ; ses champs de cercle sont effacés.
+- Commandes : `synchroniser`, `surveiller`, `voir "Prénom Nom" [--captures]`, `statut`, `dossier-wow`, `nouveau-jeton`.
 - Captures : le serveur dit lesquelles manquent (`uploads`) ; l'application cherche dans `Screenshots` le fichier `WoWScrnShot_MMJJAA_HHMMSS.jpg` pris à cette heure (± 10 s) et l'envoie.
 
-## 9. Phase 2 (conçue, pas codée)
+## 9. Modération plus poussée (conçue, pas codée)
 
-- Liste publique = un groupe `kind = 'public'`, rejoint sans code.
 - Un signalement public entre en attente de relecture, **preuve obligatoire** (jets du journal ou capture). Les `moderator` approuvent ou rejettent ; chaque action va dans un journal de modération (`moderation_log` : signalement, acteur, action, motif, date).
 - Expiration par défaut (`expires_at`, 90 jours) pour qu'un joueur ne reste pas marqué indéfiniment.
 - Contestation : table `disputes` (signalement, motif ≤ 500, statut open/upheld/rejected, résolu par, date) ; le statut `disputed` existe déjà et l'add-on l'affiche. La personne signalée pourra contester via une page web, sans compte.
-- Un signalement d'un cercle privé ne passe jamais dans la liste publique sans une nouvelle soumission explicite.
 - Les captures publiques sortiraient de Postgres vers un stockage d'objets (Vercel Blob) avec liens signés.

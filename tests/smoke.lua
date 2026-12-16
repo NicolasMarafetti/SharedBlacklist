@@ -98,6 +98,16 @@ GetBuildInfo = function() return "1.0", "1", "", 16001 end
 GetCursorPosition = function() return 0, 0 end
 Screenshot = function() end
 OKAY, YES, NO, CANCEL = "OK", "Oui", "Non", "Annuler"
+-- Formats des messages de butin (client français ; un format positionnel).
+LOOT_ROLL_NEED = "%s a choisi Besoin pour : %s"
+LOOT_ROLL_GREED = "%s a choisi Cupidité pour : %s"
+LOOT_ROLL_PASSED = "%s a passé pour : %s"
+LOOT_ROLL_PASSED_AUTO = "%s a passé automatiquement pour : %s car il ne peut pas ramasser cet objet."
+LOOT_ROLL_NEED_SELF = "Vous avez choisi Besoin pour : %s"
+LOOT_ROLL_ROLLED_NEED = "Jet de Besoin - %d pour %s par %s"
+LOOT_ROLL_ROLLED_GREED = "%3$s : jet de Cupidité de %1$d pour %2$s"
+LOOT_ROLL_WON = "%s a gagné : %s"
+LOOT_ROLL_ALL_PASSED = "Tout le monde a passé pour : %s"
 -- Cadres de groupe factices : un cadre classique (portrait) et un cadre de raid.
 local hooks = {}
 hooksecurefunc = function(a, b, c)
@@ -179,6 +189,47 @@ try("trace du menu", function()
   assert(t[2].unit == "party1" and t[2].unitName == "Harald / Köttgrotta", "menu de groupe : " .. tostring(t[2].unitName))
 end)
 try("fenêtre d'un nouveau joueur (nom modifiable)", ns.OpenEntryDialog, { name = "Zetsu", surname = "Forever", class = "ROGUE" })
+try("formats du jeu → motifs", function()
+  local pattern, order = ns.FormatToPattern("Jet de Cupidité - %2$d pour %3$s par %1$s (100%%)")
+  assert(pattern == "^Jet de Cupidité %- (%d+) pour (.-) par (.-) %(100%%%)$", pattern)
+  assert(order[1] == 2 and order[2] == 3 and order[3] == 1)
+end)
+try("jets lus dans le chat (Besoin anormal, jet, gagnant)", function()
+  local db = ns.DB()
+  db.lootTrace = nil
+  fire("PLAYER_ENTERING_WORLD")
+  local robe = "|cff1eff00|Hitem:2::|h[Robe]|h|r"
+  local cuir = "|cff1eff00|Hitem:5::|h[Plastron]|h|r"
+  fire("CHAT_MSG_LOOT", "Harald a choisi Besoin pour : " .. robe)
+  fire("CHAT_MSG_LOOT", "Vous avez choisi Besoin pour : " .. robe)
+  fire("CHAT_MSG_LOOT", "Jet de Besoin - 87 pour " .. robe .. " par Harald")
+  fire("CHAT_MSG_LOOT", "Harald a gagné : " .. robe)
+  fire("CHAT_MSG_LOOT", "Vous recevez le butin : " .. robe)
+  fire("CHAT_MSG_LOOT", "Agouha a passé automatiquement pour : " .. cuir .. " car il ne peut pas ramasser cet objet.")
+  -- Format positionnel : le joueur (3e argument) est écrit en premier.
+  fire("CHAT_MSG_LOOT", "|Hplayer:Harald-Köttgrotta|h[Harald]|h : jet de Cupidité de 12 pour " .. cuir)
+  local run = ns.CurrentRun()
+  local d1, d2
+  for _, d in ipairs(run.drops) do
+    if d.item == robe then d1 = d elseif d.item == cuir then d2 = d end
+  end
+  assert(d1 and d2, "objets non notés")
+  local h, me
+  for _, r in ipairs(d1.rolls) do if r.name == "Harald" then h = r elseif r.self then me = r end end
+  assert(h and h.choice == "NEED" and h.roll == 87 and h.winner and h.class == "PALADIN" and h.surname == "Köttgrotta", "jet de Harald")
+  assert(h.anomaly == "CLOTH_NOT_CLASS", "Besoin du paladin sur le tissu non repéré")
+  assert(me and me.choice == "NEED" and not me.anomaly, "mon propre Besoin")
+  assert(#d1.rolls == 2, #d1.rolls .. " jets sur la robe")
+  local g
+  for _, r in ipairs(d2.rolls) do if r.name == "Harald" then g = r end end
+  assert(g and g.choice == "GREED" and g.roll == 12, "format positionnel")
+  assert(#db.lootTrace == 7 and db.lootTrace[3].kind == nil and db.lootTrace[1].kind == "LOOT_ROLL_ROLLED_GREED", "trace")
+  -- Le même objet relu ensuite dans l'historique du jeu : pas de doublon.
+  local n = #run.drops
+  Drop(77, 2, { { playerName = "Harald-Köttgrotta", playerClass = "PALADIN", state = 0, roll = 87, isWinner = true } })
+  fire("LOOT_HISTORY_UPDATE_DROP", 10, 77)
+  assert(#run.drops == n, "objet en double")
+end)
 for _, cmd in ipairs({ "", "add Harald Köttgrotta", "add", "log", "test", "testroll", "probe", "aide" }) do
   try("/sbl " .. cmd, SlashCmdList.SHAREDBLACKLIST, cmd)
 end

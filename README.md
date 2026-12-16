@@ -1,8 +1,8 @@
 # Shared Blacklist
 
-**A blacklist shared with your friends, for WoW Forever.**
+**One blacklist shared by all players, for WoW Forever.**
 
-Someone ninja-looted your dungeon, scammed you or left the group at the last boss? Right-click their name, pick a category, and your friends get warned when that player joins their group.
+Someone ninja-looted your dungeon, scammed you or left the group at the last boss? Right-click their name, pick a category, and other players get warned when that player joins their group.
 
 ## Features
 
@@ -19,13 +19,14 @@ Someone ninja-looted your dungeon, scammed you or left the group at the last bos
 
 The add-on only warns you. It never kicks, refuses or ignores anyone by itself, and never writes in the chat for you.
 
-## Sharing with friends
+## The shared list
 
 The game does not let add-ons talk to the internet. Sharing goes through the small **Shared Blacklist companion app** for Windows. Both the add-on (.zip) and the app can be downloaded from https://shared-blacklist.vercel.app:
 
-1. One friend runs the app and chooses **Create a circle**: the app gives an invite code.
-2. The others run the app, choose **Join a circle** and type the code.
-3. Leave the app open while you play. The list in game updates when you log in or type `/reload`.
+1. Run the app. The first time it finds the game folder and signs itself up: no account, no code, no question.
+2. Leave it open while you play. The list in game updates when you log in or type `/reload`.
+
+Everyone who uses the app shares one list. To keep anyone from smearing someone else, a player only shows up for others once **two different players** reported them, or when a report is **Detected by the add-on** (with the rolls of the item as evidence). You always see your own reports.
 
 The app only reads this add-on's saved data and only writes into the `SharedBlacklist_Data` folder it creates. It never asks for or reads your Battle.net login. Only game data is stored: character name, last name, server type, faction, class, level, guild, category, note, date and in-game screenshots.
 

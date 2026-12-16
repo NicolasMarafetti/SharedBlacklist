@@ -143,6 +143,10 @@ local function StatusText(v)
     if v.disputed then
         return "|cffff8080" .. L["disputed"] .. "|r"
     end
+    -- Liste commune : visible par les autres à partir de 2 joueurs, ou d'un jet détecté.
+    if v.mine and (v.reporters or 1) < 2 and not v.detected then
+        return "|cff999999" .. L["only you see it until a 2nd player reports them"] .. "|r"
+    end
     return "|cff60d060" .. L["shared"] .. "|r"
 end
 
@@ -191,6 +195,9 @@ local function FillList()
             sub[#sub + 1] = "|cffffa040" .. L["Detected by the add-on"] .. "|r"
         elseif v.hasEvidence then
             sub[#sub + 1] = "|cff80c0ff" .. L["evidence"] .. "|r"
+        end
+        if (v.reporters or 1) > 1 then
+            sub[#sub + 1] = "|cffff8080" .. string.format(L["reported by %d players"], v.reporters) .. "|r"
         end
         if (v.screenshots or 0) > 0 then
             sub[#sub + 1] = "|cff80c0ff" .. string.format(L["%d screenshot(s)"], v.screenshots) .. "|r"
@@ -330,12 +337,10 @@ end
 ---------------------------------------------------------------------------
 
 local function SyncText()
-    local syncedAt, group = ns.SyncInfo()
+    local syncedAt = ns.SyncInfo()
     local lines = {}
     if syncedAt then
-        local groupName = type(group) == "table" and group.name or nil
-        lines[1] = string.format(L["Last sync: %s"], ns.FormatDate(syncedAt))
-            .. (groupName and ("  ·  " .. string.format(L["group: %s"], groupName)) or "")
+        lines[1] = string.format(L["Last sync: %s"], ns.FormatDate(syncedAt)) .. "  ·  " .. L["shared list"]
     else
         lines[1] = "|cffffa040" .. L["Local list only: the companion app has not synced yet, nothing is shared."] .. "|r"
     end
