@@ -12,6 +12,7 @@ Core.lua
 Dialog.lua
 Menu.lua
 Alerts.lua
+Markers.lua
 RollLog.lua
 MainWindow.lua
 Commands.lua

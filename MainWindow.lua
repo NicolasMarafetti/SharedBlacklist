@@ -496,6 +496,7 @@ local function Build()
         { "alert", L["Alert when in my group"] },
         { "sound", L["Sound"] },
         { "tooltip", L["Tooltip line"] },
+        { "markers", L["Mark group frames"] },
         { "rollLog", L["Loot log"] },
         { "detect", L["Report unusual rolls"] },
     }
@@ -507,10 +508,11 @@ local function Build()
         end, function(value)
             ns.DB().settings[key] = value
             ns.RefreshWindow()
+            ns.Fire("SETTING_CHANGED", key)
         end)
         if i == 1 then
             box:SetPoint("BOTTOMLEFT", 20, 40)
-        elseif i == 4 then
+        elseif i == 5 then
             box:SetPoint("BOTTOMLEFT", 20, 16)
         else
             box:SetPoint("LEFT", previous.label, "RIGHT", 14, 0)
@@ -564,6 +566,18 @@ function ns.OpenWindow(tab)
     frame:Show()
     frame:Raise()
     SelectTab(tab or activeTab)
+end
+
+-- Ouvre la liste filtrée sur un joueur (clic sur le repère d'un portrait).
+function ns.ShowPlayer(v)
+    ns.OpenWindow("list")
+    local text = v.name or ""
+    if v.surname and v.surname ~= "" then
+        text = text .. " " .. v.surname
+    end
+    searchText = text
+    frame.search:SetText(text)
+    ns.RefreshWindow()
 end
 
 function ns.ToggleWindow(tab)

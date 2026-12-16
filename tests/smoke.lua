@@ -98,8 +98,32 @@ GetBuildInfo = function() return "1.0", "1", "", 16001 end
 GetCursorPosition = function() return 0, 0 end
 Screenshot = function() end
 OKAY, YES, NO, CANCEL = "OK", "Oui", "Non", "Annuler"
+-- Cadres de groupe factices : un cadre classique (portrait) et un cadre de raid.
+local hooks = {}
+hooksecurefunc = function(a, b, c)
+  if type(a) == "string" then hooks[a] = b else hooks[b] = c end
+end
+CompactUnitFrame_UpdateAll = function() end
+local function UnitFrame(unit, withPortrait)
+  local f = { unit = unit }
+  function f:GetFrameLevel() return 3 end
+  function f:GetHeight() return 36 end
+  function f:IsForbidden() return false end
+  if withPortrait then f.Portrait = { GetObjectType = function() return "Texture" end } end
+  return f
+end
+PartyFrame = { MemberFrame1 = UnitFrame("party1", true), UpdatePartyFrames = function() end }
+CompactRaidFrame1 = UnitFrame("party1")
+CompactRaidFrame2 = UnitFrame("raidpet1")
+local markerParents = {}
+local createFrame = CreateFrame
+CreateFrame = function(kind, name, parent, ...)
+  if type(parent) == "table" and rawget(parent, "unit") then markerParents[parent] = (markerParents[parent] or 0) + 1 end
+  return createFrame(kind, name, parent, ...)
+end
+
 local ns = {}
-for _, f in ipairs({ "Locales.lua", "Core.lua", "Dialog.lua", "Menu.lua", "Alerts.lua", "RollLog.lua", "MainWindow.lua", "Commands.lua" }) do
+for _, f in ipairs({ "Locales.lua", "Core.lua", "Dialog.lua", "Menu.lua", "Alerts.lua", "Markers.lua", "RollLog.lua", "MainWindow.lua", "Commands.lua" }) do
   local chunk = assert(load(FILES[f], f))
   chunk("SharedBlacklist", ns)
 end
@@ -114,6 +138,22 @@ try("PLAYER_LOGIN", fire, "PLAYER_LOGIN")
 try("PLAYER_ENTERING_WORLD", fire, "PLAYER_ENTERING_WORLD")
 try("ajout Harald", ns.AddEntry, { name = "Harald", surname = "Köttgrotta", class = "PALADIN" }, "NINJA", "tissu")
 try("scan du groupe", fire, "GROUP_ROSTER_UPDATE")
+try("repères sur les portraits", function()
+  ns.UpdateMarkers()
+  assert(markerParents[PartyFrame.MemberFrame1] == 1, "pas de repère sur le cadre de groupe")
+  assert(markerParents[CompactRaidFrame1] == 1, "pas de repère sur le cadre de raid")
+  assert(markerParents[CompactRaidFrame2] == nil, "repère sur un familier")
+  ns.UpdateMarkers()
+  assert(markerParents[CompactRaidFrame1] == 1, "repère créé deux fois")
+  hooks.CompactUnitFrame_UpdateAll(CompactRaidFrame1)
+  assert(markerParents[CompactRaidFrame1] == 1, "repère recréé par la mise à jour du cadre")
+end)
+try("clic sur le repère : fiche du joueur", ns.ShowPlayer, { name = "Harald", surname = "Köttgrotta" })
+try("repères désactivés", function()
+  ns.DB().settings.markers = false
+  ns.Fire("SETTING_CHANGED", "markers")
+  ns.DB().settings.markers = true
+end)
 try("fenêtre liste", ns.OpenWindow, "list")
 try("fenêtre journal", ns.OpenWindow, "rolls")
 try("alerte de test", ns.TestAlert)

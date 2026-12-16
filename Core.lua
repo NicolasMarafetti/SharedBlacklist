@@ -350,6 +350,7 @@ local DEFAULTS = {
     alert = true,      -- alerte quand un joueur de la liste est dans le groupe
     sound = true,      -- son avec l'alerte
     tooltip = true,    -- ligne dans l'infobulle
+    markers = true,    -- repère sur les cadres du groupe et du raid
     rollLog = true,    -- journal des jets de butin en donjon
     detect = true,     -- signaler tout de suite un jet anormal
 }

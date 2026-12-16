@@ -10,6 +10,7 @@ Someone ninja-looted your dungeon, scammed you or left the group at the last bos
 - WoW Forever names: first name, last name, faction and server type (Normal, PvP, Roleplay, Roleplay PvP, Hardcore)
 - Categories: Ninja loot, Toxic, Scam, Left the group, Other, and a short note
 - **Alert** with sound when a listed player is in your group or raid, and a line in their **tooltip**
+- **Marked portraits**: a red outline and an alert icon on the group and raid frames of listed players; click the icon to open their record
 - **Loot log**: who chose Need, Greed, Transmog or Pass on each item in your last 20 dungeons
 - **Unusual rolls** (Need on cloth by a class that does not wear cloth, Need on leather by a Warrior or Paladin, Need on crafting materials): a **Report** window shows up right away; the report is marked **Detected by the add-on**, with the rolls of the item as evidence
 - **Screenshots**: take one from the report window, or attach your last one

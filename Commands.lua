@@ -142,6 +142,10 @@ local function Probe()
         Add("history error", tostring(err))
     end
 
+    if ns.MarkerStats then
+        Add("group frames", ns.MarkerStats())
+    end
+
     local stats = ns.probeStats
     Add("history since login", string.format("%d drops, %d choices read, %d hidden", stats.historyDrops, stats.historyRolls, stats.historyHidden))
     Add("CHAT_MSG_LOOT since login", string.format("%d received, %d secret", stats.lootChat, stats.lootChatSecret))

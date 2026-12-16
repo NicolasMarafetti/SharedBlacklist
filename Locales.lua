@@ -87,6 +87,8 @@ translations.frFR = {
     ["Alert when in my group"] = "Alerte dans mon groupe",
     ["Sound"] = "Son",
     ["Tooltip line"] = "Ligne dans l'infobulle",
+    ["Mark group frames"] = "Repère sur les portraits",
+    ["Click to open their record."] = "Clic : ouvrir sa fiche.",
     ["Minimap icon"] = "Icône de la minimap",
 
     -- Icône de la minimap

@@ -16,6 +16,7 @@ Serveur : `https://shared-blacklist.vercel.app` (Vercel + Neon, Francfort).
 | `C_GameRules.IsGameRuleActive(Enum.GameRule.PvPRuleset / RPRuleset / HardcoreRuleset)` | TradeSkillMaster | existe sur Forever ; repli : mots du nom interne du royaume |
 | `issecretvalue(v)` | Wowhead Looter, ForeverDungeonJournal | existe ; appelé sur tout ce qui vient d'une unité, du chat ou du butin |
 | `Menu.ModifyMenu("MENU_UNIT_…")`, `TooltipDataProcessor` | API Retail | **à vérifier en jeu** (`/sbl probe` compte les menus modifiés) |
+| `PartyFrame.MemberFrameN`, `CompactUnitFrame_UpdateAll` (repères sur les portraits, `Markers.lua`) | API Retail | **à vérifier en jeu** (`/sbl probe`, ligne « group frames ») |
 | Noms et jets des autres joueurs **dans** un donjon | — | **inconnu** : `/sbl probe` en donjon le dira |
 | `Screenshot()`, `SCREENSHOT_SUCCEEDED` | API Retail | **à vérifier en jeu** |
 
@@ -49,7 +50,7 @@ Prénom + nom de famille (« Harald Köttgrotta ») + **règles du serveur** (No
 ```lua
 SharedBlacklistDB = {
   schema = 2, seq = 12,
-  settings = { alert = true, sound = true, tooltip = true, rollLog = true, detect = true },
+  settings = { alert = true, sound = true, tooltip = true, markers = true, rollLog = true, detect = true },
   outbox = {
     ["Agouha Naincroyable:1797294395:7"] = {
       op = "add", seq = 7, at = 1797294395, author = "Agouha Naincroyable",
