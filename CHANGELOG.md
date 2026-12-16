@@ -3,7 +3,7 @@
 ## 0.2.0
 
 - First version for testing with friends.
-- Add a player by right-clicking their name (portrait, group, raid, chat, friends, guild), with the **Add a player** button of the window (type the first and last name), or with `/sbl add First Last`.
+- Add a player by right-clicking their name (portrait, group, raid, chat, friends, guild), with the **Add a player** button of the window (type the first and last name), or with `/sbl add First Last`. When adding from a right-click, the first and last name stay editable so you can check them.
 - WoW Forever names: players are recorded with their first name, last name, faction and server type (Normal, PvP, Roleplay, Roleplay PvP, Hardcore).
 - Categories: Ninja loot, Toxic, Scam, Left the group, Other, plus a short note.
 - Alert with sound when a listed player is in your group or raid, and a line in their tooltip.

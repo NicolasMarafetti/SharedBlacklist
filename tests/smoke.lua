@@ -164,6 +164,13 @@ try("fenêtre modification", ns.OpenEntryDialog, { name = "Harald", surname = "K
 local root = Stub()
 try("menu clic droit (unité)", menuCallbacks.MENU_UNIT_PARTY, nil, root, { unit = "party1" })
 try("menu clic droit (chat)", menuCallbacks.MENU_UNIT_CHAT_ROSTER, nil, root, { name = "Mira-Lune" })
+try("trace du menu", function()
+  local t = ns.DB().menuTrace
+  assert(t and #t == 2, "2 menus tracés")
+  assert(t[1].name == "Mira-Lune" and t[1].result == "Mira Lune", "menu du chat : " .. tostring(t[1].result))
+  assert(t[2].unit == "party1" and t[2].unitName == "Harald / Köttgrotta", "menu de groupe : " .. tostring(t[2].unitName))
+end)
+try("fenêtre d'un nouveau joueur (nom modifiable)", ns.OpenEntryDialog, { name = "Zetsu", surname = "Forever", class = "ROGUE" })
 for _, cmd in ipairs({ "", "add Harald Köttgrotta", "add", "log", "test", "testroll", "probe", "aide" }) do
   try("/sbl " .. cmd, SlashCmdList.SHAREDBLACKLIST, cmd)
 end

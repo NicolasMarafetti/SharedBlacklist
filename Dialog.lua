@@ -278,6 +278,10 @@ local function Save()
             SetError(L["You cannot add yourself."])
             return
         end
+        -- Joueur venu du clic droit : on garde sa classe, son niveau et sa guilde.
+        if player then
+            typed.class, typed.level, typed.guild = player.class, player.level, player.guild
+        end
         player = typed
     end
     player.faction = dialog.faction.value
@@ -514,26 +518,38 @@ function ns.OpenEntryDialog(player, options)
 
     local typing = player == nil
     local entry = player and ns.MyEntryFor(player.name, player.surname, player.ruleset)
-    dialog.typingName = typing
+    -- Nouvel ajout : prénom et nom modifiables (préremplis par le clic droit),
+    -- car le jeu ne donne pas toujours le bon nom de famille.
+    local editableName = not entry
+    dialog.typingName = editableName
     dialog.entry = entry
     dialog.player = player
 
     dialog.title:SetText(entry and L["Edit my report"] or L["Add to the Shared Blacklist"])
-    dialog.playerText:SetShown(not typing)
+    dialog.playerText:SetShown(not editableName)
     for _, region in ipairs({ dialog.nameLabel, dialog.nameBox, dialog.surnameLabel, dialog.surnameBox }) do
-        region:SetShown(typing)
+        region:SetShown(editableName)
     end
-    dialog.nameBox:SetText(typing and (options.name or "") or "")
-    dialog.surnameBox:SetText(typing and (options.surname or "") or "")
+    if typing then
+        dialog.nameBox:SetText(options.name or "")
+        dialog.surnameBox:SetText(options.surname or "")
+    else
+        dialog.nameBox:SetText(player.name or "")
+        dialog.surnameBox:SetText(player.surname or "")
+    end
 
     if player then
         local source = entry or player
         dialog.playerText:SetText(ns.ClassColored(ns.DisplayName(player.name, player.surname), player.class or source.class))
-        dialog.details:SetText(DetailsText({
+        local details = DetailsText({
             level = player.level or source.level,
             class = player.class or source.class,
             guild = player.guild or source.guild,
-        }))
+        })
+        if editableName then
+            details = (details ~= "" and (details .. "  ·  ") or "") .. "|cffffa040" .. L["Check the last name"] .. "|r"
+        end
+        dialog.details:SetText(details)
     else
         dialog.details:SetText("")
     end

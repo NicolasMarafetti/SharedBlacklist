@@ -135,11 +135,54 @@ end
 
 local MAX_LINES = 3
 
-local function AddMenuItems(_, root, contextData)
+-- Trace des derniers menus ouverts sur un joueur : ce que le jeu donne
+-- (nom, serveur, unité), pour vérifier d'où vient le nom de famille.
+-- Gardée dans les SavedVariables (SharedBlacklistDB.menuTrace), 5 au plus.
+local function Show(v)
+    if ns.IsSecret(v) then
+        return "SECRET"
+    elseif v == nil then
+        return "nil"
+    end
+    return tostring(v)
+end
+
+local function Trace(tag, contextData, player)
+    local t = {
+        at = time(),
+        tag = tag,
+        name = Show(contextData.name),
+        server = Show(contextData.server),
+        unit = Show(contextData.unit),
+        realm = Show(GetNormalizedRealmName and GetNormalizedRealmName()),
+        result = player and ns.DisplayName(player.name, player.surname) or tostring(player),
+        class = player and Show(player.class) or nil,
+    }
+    local unit = P(contextData.unit)
+    if type(unit) == "string" then
+        local ok, a, b = pcall(UnitName, unit)
+        t.unitName = ok and (Show(a) .. " / " .. Show(b)) or "error"
+        local okFull, full = pcall(GetUnitName, unit, true)
+        t.fullName = okFull and Show(full) or "error"
+        if UnitFullName then
+            local okUF, c, d = pcall(UnitFullName, unit)
+            t.unitFullName = okUF and (Show(c) .. " / " .. Show(d)) or "error"
+        end
+    end
+    local db = ns.DB()
+    db.menuTrace = db.menuTrace or {}
+    table.insert(db.menuTrace, 1, t)
+    while #db.menuTrace > 5 do
+        table.remove(db.menuTrace)
+    end
+end
+
+local function AddMenuItems(_, root, contextData, tag)
     if type(contextData) ~= "table" then
         return
     end
     local player = FromContext(contextData)
+    pcall(Trace, tag, contextData, player)
     if not player then
         return
     end
@@ -186,7 +229,7 @@ ns.Listen("LOADED", function()
     end
     for _, tag in ipairs(MENU_TAGS) do
         local ok = pcall(Menu.ModifyMenu, tag, function(owner, root, contextData)
-            local okItems, err = pcall(AddMenuItems, owner, root, contextData)
+            local okItems, err = pcall(AddMenuItems, owner, root, contextData, tag)
             if not okItems then
                 geterrorhandler()(err)
             end

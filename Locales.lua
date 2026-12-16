@@ -120,6 +120,7 @@ translations.frFR = {
     ["same first name as %s?"] = "même prénom que %s ?",
 
     -- Fenêtre d'ajout
+    ["Check the last name"] = "Vérifie le nom de famille",
     ["First name"] = "Prénom",
     ["Last name"] = "Nom",
     ["Faction"] = "Faction",
