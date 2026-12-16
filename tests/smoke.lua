@@ -164,6 +164,14 @@ try("fenêtre modification", ns.OpenEntryDialog, { name = "Harald", surname = "K
 local root = Stub()
 try("menu clic droit (unité)", menuCallbacks.MENU_UNIT_PARTY, nil, root, { unit = "party1" })
 try("menu clic droit (chat)", menuCallbacks.MENU_UNIT_CHAT_ROSTER, nil, root, { name = "Mira-Lune" })
+try("dernière capture retrouvée après un /reload", function()
+  local db = ns.DB()
+  db.lastScreenshotAt = nil
+  db.outbox["test:shot"] = { op = "add", evidence = { { kind = "screenshot", at = now - 600 } } }
+  ns.Fire("LOGIN")
+  db.outbox["test:shot"] = nil
+  assert(db.lastScreenshotAt == now - 600, "lastScreenshotAt = " .. tostring(db.lastScreenshotAt))
+end)
 try("trace du menu", function()
   local t = ns.DB().menuTrace
   assert(t and #t == 2, "2 menus tracés")

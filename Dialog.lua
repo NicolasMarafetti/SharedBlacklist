@@ -26,8 +26,33 @@ local SHOT_ROW = 22
 local lastScreenshotAt
 local waitingForScreenshot = false
 
+-- La dernière capture est gardée dans les SavedVariables : elle reste
+-- proposée après un /reload.
+local function RememberScreenshot(at)
+    if type(at) == "number" and (not lastScreenshotAt or at > lastScreenshotAt) then
+        lastScreenshotAt = at
+        ns.DB().lastScreenshotAt = at
+    end
+end
+
+ns.Listen("LOGIN", function()
+    local db = ns.DB()
+    RememberScreenshot(db.lastScreenshotAt)
+    -- Captures des signalements pas encore envoyés (versions sans mémoire).
+    for _, op in pairs(db.outbox) do
+        local evidence = type(op) == "table" and op.evidence
+        if type(evidence) == "table" then
+            for _, e in ipairs(evidence.kind and { evidence } or evidence) do
+                if type(e) == "table" and e.kind == "screenshot" then
+                    RememberScreenshot(e.at)
+                end
+            end
+        end
+    end
+end)
+
 ns.RegisterEvent("SCREENSHOT_SUCCEEDED", function()
-    lastScreenshotAt = time()
+    RememberScreenshot(time())
     if waitingForScreenshot and dialog then
         waitingForScreenshot = false
         dialog:Show()
