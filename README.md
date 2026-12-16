@@ -20,7 +20,7 @@ The add-on only warns you. It never kicks, refuses or ignores anyone by itself, 
 
 ## Sharing with friends
 
-The game does not let add-ons talk to the internet. Sharing goes through the small **Shared Blacklist companion app** for Windows, downloadable from https://shared-blacklist.vercel.app:
+The game does not let add-ons talk to the internet. Sharing goes through the small **Shared Blacklist companion app** for Windows. Both the add-on (.zip) and the app can be downloaded from https://shared-blacklist.vercel.app:
 
 1. One friend runs the app and chooses **Create a circle**: the app gives an invite code.
 2. The others run the app, choose **Join a circle** and type the code.
